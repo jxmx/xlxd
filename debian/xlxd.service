@@ -13,6 +13,10 @@ RuntimeDirectory=xlxd
 StateDirectory=xlxd
 # must match PID_PATH in /etc/xlxd/xlxd.ini
 PIDFile=/run/xlxd/xlxd.pid
+# G3 terminal mode opens a raw ICMP socket; without it the reflector
+# doesn't start. Nothing else needs root (all ports are above 1024).
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
 Nice=-20
 # reflector status, read by the dashboard (XML_PATH in xlxd.ini)
 ExecStartPre=+/usr/bin/touch /var/log/xlxd.xml

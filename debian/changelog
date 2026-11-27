@@ -1,3 +1,11 @@
+xlxd (2.7.0-2) stable; urgency=medium
+
+  * xlxd.service: grant CAP_NET_RAW. G3 opens a raw ICMP socket, and
+    without it the reflector fails to start when running as the xlxd
+    user.
+
+ -- Jason McCormick <jason@mfamily.org>  Thu, 26 Nov 2026 22:33:54 -0500
+
 xlxd (2.7.0-1) stable; urgency=medium
 
   * Initial Debian packaging of upstream 2.7.0: Debian file locations as
