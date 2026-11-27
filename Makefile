@@ -5,7 +5,7 @@
 PKGNAME = xlxd
 # The version comes from VERSION_MAJOR/MINOR/REVISION in src/main.h.
 RELVER := $(shell awk '/define VERSION_(MAJOR|MINOR|REVISION)/ {v = v s $$3; s = "."} END {print v}' src/main.h)
-DEBVER = 1
+DEBVER = 2
 RELPLAT ?= deb$(shell lsb_release -rs 2> /dev/null)
 CLVER := $(shell dpkg-parsechangelog -S Version 2> /dev/null)
 
