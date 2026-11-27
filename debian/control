@@ -1,0 +1,39 @@
+Source: xlxd
+Section: hamradio
+Priority: optional
+Maintainer: Jason McCormick <jason@mfamily.org>
+Build-Depends: debhelper-compat (= 13),
+ ca-certificates <!pkg.xlxd.noambed>,
+ wget <!pkg.xlxd.noambed>
+Standards-Version: 4.7.0
+Homepage: https://github.com/jxmx/xlxd
+Vcs-Browser: https://github.com/jxmx/xlxd
+Vcs-Git: https://github.com/jxmx/xlxd.git -b jxmx
+Rules-Requires-Root: no
+
+Package: xlxd
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, adduser
+Recommends: ethtool, iproute2, procps
+Suggests: ambed
+Description: XLX multiprotocol amateur radio reflector
+ XLXd is a digital voice reflector that links D-Star (DExtra, DPlus, DCS,
+ G3), DMR (MMDVM, DMR+), YSF, NXDN, IMRS and M17 clients and peer
+ reflectors. Cross-mode audio between AMBE and other codecs is transcoded
+ by AMBEd.
+ .
+ Settings are in /etc/xlxd/xlxd.ini. The package also installs
+ tune-xlxd, which tunes the network stack for low-latency voice.
+
+Package: ambed
+Section: non-free/hamradio
+Architecture: amd64 arm64 armhf
+Build-Profiles: <!pkg.xlxd.noambed>
+Depends: ${shlibs:Depends}, ${misc:Depends}, kmod
+Description: AMBE transcoder for the XLX reflector
+ AMBEd transcodes voice between D-Star, DMR/YSF/NXDN, P25 and M17 for
+ XLXd, using USB AMBE dongles (DVSI USB-3000/3003/3012, ThumbDV,
+ DVMEGA, DF2ET AMBE3003USB, USB-3006).
+ .
+ This package includes FTDI's proprietary D2XX driver library,
+ libftd2xx.so, which AMBEd uses to talk to the dongles.

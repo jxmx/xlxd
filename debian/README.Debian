@@ -1,0 +1,41 @@
+xlxd for Debian
+===============
+
+Files
+-----
+
+  /usr/bin/xlxd              the reflector
+  /usr/sbin/tune-xlxd        network/priority tuning (see AUDIO-TUNING.md)
+  /etc/xlxd/xlxd.ini         settings, set at least CALLSIGN
+  /etc/xlxd/xlxd.whitelist   access lists, interlinks and terminal options
+  /etc/xlxd/xlxd.blacklist
+  /etc/xlxd/xlxd.interlink
+  /etc/xlxd/xlxd.terminal
+  /run/xlxd/xlxd.pid         process ID
+  /var/log/xlxd.xml          reflector status, read by the dashboard
+  /var/lib/xlxd/             local ID databases, if built to use them
+
+xlxd runs as the system user "xlxd".
+
+Getting started
+---------------
+
+The service is not enabled on install. Set CALLSIGN (XLX followed by three
+characters) in /etc/xlxd/xlxd.ini, then:
+
+  systemctl enable --now xlxd
+  journalctl -u xlxd -f
+
+Most settings are reloaded within 3 minutes without a restart; xlxd.ini
+says which ones need one.
+
+Dashboard
+---------
+
+The dashboard is packaged separately. Point its config.inc.php at:
+
+  $Service['PIDFile'] = '/run/xlxd/xlxd.pid';
+  $Service['XMLFile'] = '/var/log/xlxd.xml';
+
+xlxd.service creates /etc/xlxd/callinghome.php and lastcallhome.php, owned
+by www-data, for the dashboard's calling-home code.

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "purge" ]; then
+	# Created at run time by xlxd.service, not owned by the package.
+	rm -f /var/log/xlxd.xml /var/log/xlxd.debug
+	rm -f /etc/xlxd/callinghome.php /etc/xlxd/lastcallhome.php
+	rm -rf /var/lib/xlxd
+	rmdir /etc/xlxd 2>/dev/null || true
+fi
+
+#DEBHELPER#
+
+exit 0

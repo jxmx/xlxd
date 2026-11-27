@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+	if ! getent passwd xlxd >/dev/null; then
+		adduser --system --group --no-create-home --home /var/lib/xlxd \
+			--shell /usr/sbin/nologin --gecos "XLX reflector" xlxd
+	fi
+fi
+
+# debhelper adds the systemd handling here (dh_installsystemd --no-enable
+# in debian/rules): daemon-reload, and a restart on upgrade if enabled.
+#DEBHELPER#
+
+exit 0

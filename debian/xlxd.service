@@ -1,0 +1,28 @@
+[Unit]
+Description=XLX Multiprotocol Reflector
+Documentation=file:/usr/share/doc/xlxd/README.Debian
+Wants=network-online.target
+After=network-online.target ambed.service
+
+[Service]
+Type=forking
+User=xlxd
+Group=xlxd
+# /run/xlxd holds the PID file, /var/lib/xlxd the local ID databases
+RuntimeDirectory=xlxd
+StateDirectory=xlxd
+# must match PID_PATH in /etc/xlxd/xlxd.ini
+PIDFile=/run/xlxd/xlxd.pid
+Nice=-20
+# reflector status, read by the dashboard (XML_PATH in xlxd.ini)
+ExecStartPre=+/usr/bin/touch /var/log/xlxd.xml
+ExecStartPre=+/usr/bin/chown xlxd:xlxd /var/log/xlxd.xml
+# written by the dashboard's calling-home code, which runs as www-data
+ExecStartPre=+/usr/bin/touch /etc/xlxd/callinghome.php /etc/xlxd/lastcallhome.php
+ExecStartPre=+/usr/bin/chown www-data:www-data /etc/xlxd/callinghome.php /etc/xlxd/lastcallhome.php
+ExecStart=/usr/bin/xlxd /etc/xlxd/xlxd.ini
+Restart=on-abnormal
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+ambed for Debian
+================
+
+Files
+-----
+
+  /usr/bin/ambed             the transcoder
+  /etc/xlxd/ambed.ini        settings: LISTEN_IP, gains, AGC, filter
+
+ambed runs as root, which FTDI's D2XX driver requires. Before starting it,
+ambed.service unloads the kernel's ftdi_sio and usbserial modules so the
+D2XX driver can claim the dongles. Any other FTDI USB serial device on the
+machine loses its /dev/ttyUSB* while ambed runs.
+
+FTDI D2XX driver
+----------------
+
+ambed uses FTDI's proprietary D2XX driver library, which this package
+includes as /usr/lib/ambed/libftd2xx.so (version 1.4.33). Nothing else
+needs installing. A copy you install yourself in /usr/local/lib is only
+used if /usr/lib/ambed/libftd2xx.so is missing.
+
+Getting started
+---------------
+
+The service is not enabled on install. Plug in the dongles, check
+LISTEN_IP in /etc/xlxd/ambed.ini (127.0.0.1 when xlxd is on the same
+machine), then:
+
+  systemctl enable --now ambed
+  journalctl -u ambed -f
