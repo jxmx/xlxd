@@ -16,8 +16,6 @@ Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}, adduser
 Recommends: ethtool, iproute2, procps
 Suggests: ambed
-Breaks: xlxd-evo
-Replaces: xlxd-evo
 Description: XLX multiprotocol amateur radio reflector
  XLXd is a digital voice reflector that links D-Star (DExtra, DPlus, DCS,
  G3), DMR (MMDVM, DMR+), YSF, NXDN, IMRS and M17 clients and peer
@@ -32,8 +30,6 @@ Section: non-free/hamradio
 Architecture: amd64 arm64 armhf
 Build-Profiles: <!pkg.xlxd.noambed>
 Depends: ${shlibs:Depends}, ${misc:Depends}, kmod
-Breaks: xlxd-evo-ambed
-Replaces: xlxd-evo-ambed
 Description: AMBE transcoder for the XLX reflector
  AMBEd transcodes voice between D-Star, DMR/YSF/NXDN, P25 and M17 for
  XLXd, using USB AMBE dongles (DVSI USB-3000/3003/3012, ThumbDV,

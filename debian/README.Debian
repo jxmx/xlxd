@@ -39,18 +39,3 @@ The dashboard is packaged separately. Point its config.inc.php at:
 
 xlxd.service creates /etc/xlxd/callinghome.php and lastcallhome.php, owned
 by www-data, for the dashboard's calling-home code.
-
-Upgrading from xlxd-evo
------------------------
-
-xlxd replaces the xlxd-evo package. Upstream 2.7.0 reads its settings from
-xlxd.ini instead of the command line, so /etc/default/xlxd and the
-xlxd-start wrapper are no longer used:
-
-  REFLECTOR=XLXnnn  ->  CALLSIGN=XLXnnn         in /etc/xlxd/xlxd.ini
-  BIND_IP=...       ->  LISTEN_IP=...           (0.0.0.0 is fine)
-  AMBED_IP=...      ->  TRANSCODER_HOST=...
-
-Your xlxd.whitelist/blacklist/interlink/terminal in /etc/xlxd are kept.
-The PID file moved from /run/xlxd.pid to /run/xlxd/xlxd.pid. Remove the old
-/etc/default/xlxd once you have moved its settings.

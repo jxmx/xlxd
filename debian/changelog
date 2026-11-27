@@ -1,9 +1,6 @@
 xlxd (2.7.0-1) stable; urgency=medium
 
-  * Debian packaging for jxmx/xlxd, replacing xlxd-evo: upstream LX3JL/xlxd
-    2.7.0 with Debian file locations as a quilt patch.
-  * Binary packages renamed xlxd and ambed (were xlxd-evo, xlxd-evo-ambed).
-  * Settings move to /etc/xlxd/xlxd.ini and /etc/xlxd/ambed.ini; the
-    /etc/default files and the xlxd-start/ambed-start wrappers are gone.
+  * Initial Debian packaging of upstream 2.7.0: Debian file locations as
+    a quilt patch, systemd units, and FTDI's D2XX library bundled in ambed.
 
  -- Jason McCormick <jason@mfamily.org>  Thu, 26 Nov 2026 22:00:01 -0500

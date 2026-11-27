@@ -86,9 +86,9 @@ Add a row to the "Carried changes" table.
 
 ## Debian packaging
 
-The `jxmx` branch builds two binary packages, `xlxd` and `ambed`, which
-replace `xlxd-evo` and `xlxd-evo-ambed`. Packaging lives in files upstream
-doesn't have, so rebases don't conflict with it:
+The `jxmx` branch builds two binary packages, `xlxd` and `ambed`.
+Packaging lives in files upstream doesn't have, so rebases don't
+conflict with it:
 
 | Path                         | What it is                                     |
 |------------------------------|------------------------------------------------|

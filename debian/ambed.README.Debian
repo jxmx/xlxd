@@ -29,11 +29,3 @@ machine), then:
 
   systemctl enable --now ambed
   journalctl -u ambed -f
-
-Upgrading from xlxd-evo-ambed
------------------------------
-
-ambed replaces xlxd-evo-ambed. If you installed libftd2xx.so in
-/usr/local/lib for xlxd-evo, it is no longer needed. The listen IP moved from BIND_IP in
-/etc/default/ambed to LISTEN_IP in /etc/xlxd/ambed.ini, and ambed-start is
-no longer used. Remove /etc/default/ambed once you have moved the setting.
