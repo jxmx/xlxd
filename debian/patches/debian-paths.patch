@@ -1,0 +1,131 @@
+Description: Use Debian file locations
+ Upstream installs everything under /xlxd and /ambed. Move the compiled-in
+ defaults and the sample .ini files to the Debian locations:
+ .
+   /etc/xlxd/          xlxd.ini, ambed.ini, white/black/interlink/terminal lists
+   /run/xlxd/xlxd.pid  process ID (systemd RuntimeDirectory=xlxd)
+   /var/lib/xlxd/      local DMR/YSF/NXDN ID databases
+   /var/log/xlxd.xml   reflector status for the dashboard (unchanged)
+Author: Jason McCormick <jason@mfamily.org>
+Forwarded: not-needed
+Last-Update: 2026-11-26
+---
+diff --git a/ambed/ambed.ini b/ambed/ambed.ini
+index f2a98ea..ba2f3bf 100644
+--- a/ambed/ambed.ini
++++ b/ambed/ambed.ini
+@@ -1,6 +1,6 @@
+ # ambed.ini - AMBEd settings
+ #
+-# Usage:     ambed /ambed/ambed.ini
++# Usage:     ambed /etc/xlxd/ambed.ini
+ # Reloaded:  every 3 minutes, most settings apply from the next stream
+ # Left out:  uses the default in main.h
+ # Bad value: logged and ignored
+diff --git a/ambed/main.cpp b/ambed/main.cpp
+index 40674d9..84aefce 100644
+--- a/ambed/main.cpp
++++ b/ambed/main.cpp
+@@ -91,7 +91,7 @@ int main(int argc, const char * argv[])
+     if ( argc > 2 || (argc == 2 && g_Config.IsValidIp(argv[1])) )
+     {
+         std::cout << "Usage: ambed [ambed.ini]" << std::endl;
+-        std::cout << "example: ambed /ambed/ambed.ini" << std::endl;
++        std::cout << "example: ambed /etc/xlxd/ambed.ini" << std::endl;
+         std::cout << "The listen IP is now LISTEN_IP in ambed.ini" << std::endl;
+         return 1;
+     }
+diff --git a/config/xlxd.ini b/config/xlxd.ini
+index 3477097..efe150b 100644
+--- a/config/xlxd.ini
++++ b/config/xlxd.ini
+@@ -1,6 +1,6 @@
+ # xlxd.ini - XLXd settings
+ #
+-# Usage:     xlxd /xlxd/xlxd.ini
++# Usage:     xlxd /etc/xlxd/xlxd.ini
+ # Left out:  uses the default in main.h
+ # Bad value: logged and ignored
+ #
+@@ -132,18 +132,18 @@ DMR_TO_NXDN=-3
+ # File locations, full paths. All need a restart if you change them.
+ # ------------------------------------------------------------------------
+ # Process ID, read by the dashboard and by systemd
+-#PID_PATH=/var/log/xlxd.pid
++#PID_PATH=/run/xlxd/xlxd.pid
+ 
+-#WHITELIST_PATH=/xlxd/xlxd.whitelist
+-#BLACKLIST_PATH=/xlxd/xlxd.blacklist
+-#INTERLINK_PATH=/xlxd/xlxd.interlink
+-#TERMINAL_PATH=/xlxd/xlxd.terminal
++#WHITELIST_PATH=/etc/xlxd/xlxd.whitelist
++#BLACKLIST_PATH=/etc/xlxd/xlxd.blacklist
++#INTERLINK_PATH=/etc/xlxd/xlxd.interlink
++#TERMINAL_PATH=/etc/xlxd/xlxd.terminal
+ 
+ # Reflector status for the dashboard
+ #XML_PATH=/var/log/xlxd.xml
+ 
+ # ID databases, only used when xlxd is built to read them from local files
+ # instead of downloading them (*_USE_RLX_SERVER 0 in main.h)
+-#DMRIDDB_PATH=/xlxd/dmrid.dat
+-#YSFNODEDB_PATH=/xlxd/ysfnode.dat
+-#NXDNIDDB_PATH=/xlxd/nxdn.csv
++#DMRIDDB_PATH=/var/lib/xlxd/dmrid.dat
++#YSFNODEDB_PATH=/var/lib/xlxd/ysfnode.dat
++#NXDNIDDB_PATH=/var/lib/xlxd/nxdn.csv
+diff --git a/src/main.cpp b/src/main.cpp
+index 575ab57..c8c8d0d 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -71,7 +71,7 @@ int main(int argc, const char * argv[])
+     if ( argc != 2 )
+     {
+         std::cout << "Usage: xlxd xlxd.ini" << std::endl;
+-        std::cout << "example: xlxd /xlxd/xlxd.ini" << std::endl;
++        std::cout << "example: xlxd /etc/xlxd/xlxd.ini" << std::endl;
+         std::cout << "The callsign, listen IP and transcoder IP are now set in xlxd.ini" << std::endl;
+         return 1;
+     }
+diff --git a/src/main.h b/src/main.h
+index 37b8e79..9f96d35 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -220,17 +220,17 @@
+ 
+ // DMRid database -----------------------------------------------
+ #define DMRIDDB_USE_RLX_SERVER          1                                   // 1 = use http, 0 = use local file
+-#define DMRIDDB_PATH                    "/xlxd/dmrid.dat"                   // [ini] local file path
++#define DMRIDDB_PATH                    "/var/lib/xlxd/dmrid.dat"           // [ini] local file path
+ #define DMRIDDB_REFRESH_RATE            180                                 // in minutes
+ 
+ // Wires-X node database ----------------------------------------
+ #define YSFNODEDB_USE_RLX_SERVER        1                                   // 1 = use http, 0 = use local file
+-#define YSFNODEDB_PATH                  "/xlxd/ysfnode.dat"                 // [ini] local file path
++#define YSFNODEDB_PATH                  "/var/lib/xlxd/ysfnode.dat"         // [ini] local file path
+ #define YSFNODEDB_REFRESH_RATE          180                                 // in minutes
+ 
+ // NXDN ID database ---------------------------------------------
+ #define NXDNIDDB_USE_RLX_SERVER         1                                   // 1 = use http, 0 = use local file
+-#define NXDNIDDB_PATH                   "/xlxd/nxdn.csv"                    // [ini] local file path
++#define NXDNIDDB_PATH                   "/var/lib/xlxd/nxdn.csv"            // [ini] local file path
+ #define NXDNIDDB_REFRESH_RATE           720                                 // in minutes (12 hours)
+ 
+ // xml & json reporting -----------------------------------------
+@@ -241,11 +241,11 @@
+ 
+ // system paths -------------------------------------------------
+ #define XML_PATH                        "/var/log/xlxd.xml"                 // [ini]
+-#define PID_PATH                        "/var/log/xlxd.pid"                 // [ini]
+-#define WHITELIST_PATH                  "/xlxd/xlxd.whitelist"              // [ini]
+-#define BLACKLIST_PATH                  "/xlxd/xlxd.blacklist"              // [ini]
+-#define INTERLINK_PATH                  "/xlxd/xlxd.interlink"              // [ini]
+-#define TERMINAL_PATH                   "/xlxd/xlxd.terminal"               // [ini]
++#define PID_PATH                        "/run/xlxd/xlxd.pid"                // [ini]
++#define WHITELIST_PATH                  "/etc/xlxd/xlxd.whitelist"          // [ini]
++#define BLACKLIST_PATH                  "/etc/xlxd/xlxd.blacklist"          // [ini]
++#define INTERLINK_PATH                  "/etc/xlxd/xlxd.interlink"          // [ini]
++#define TERMINAL_PATH                   "/etc/xlxd/xlxd.terminal"           // [ini]
+ #define DEBUGDUMP_PATH                  "/var/log/xlxd.debug"
+ 
+ // system constants ---------------------------------------------

@@ -1,0 +1,48 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: xlxd
+Upstream-Contact: Jean-Luc Deltombe (LX3JL)
+Source: https://github.com/LX3JL/xlxd
+Comment:
+ The ambed binary package also contains FTDI's proprietary D2XX library,
+ /usr/lib/ambed/libftd2xx.so, downloaded at build time from
+ https://ftdichip.com/drivers/d2xx-drivers/ and redistributed as FTDI
+ built it. It is not covered by the licences below: it is FTDI's
+ software, under FTDI's driver licence terms, which allow its use only
+ with FTDI devices.
+
+Files: *
+Copyright: 2015-2026 Jean-Luc Deltombe (LX3JL) and contributors
+License: GPL-3+
+
+Files: ambed/codec2/*
+Copyright: 2009-2012 David Rowe
+           2010 Perens LLC <bruce@perens.com>
+           2003-2010 Mark Borgerding
+License: LGPL-2.1
+Comment: Some files carry Mark Borgerding's BSD-3-Clause notice (kiss_fft).
+
+Files: debian/*
+Copyright: 2025-2026 Jason McCormick <jason@mfamily.org>
+License: GPL-3+
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+License: LGPL-2.1
+ This library is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License version 2.1, as
+ published by the Free Software Foundation.
+ .
+ On Debian systems, the complete text of the GNU Lesser General Public
+ License version 2.1 can be found in /usr/share/common-licenses/LGPL-2.1.

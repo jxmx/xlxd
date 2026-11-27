@@ -81,16 +81,85 @@ Add a row to the "Carried changes" table.
 - Anything that would be useful upstream: branch off `master`, make the
   change, push to `origin`, open a PR against LX3JL/xlxd. Once it's merged,
   the next rebase drops our copy.
-- Consider a `debian/` packaging dir with quilt patches for path changes.
-  It leaves the source tree untouched and minimizes rebase conflicts.
+- Debian path changes go in `debian/patches/` (quilt), not as commits to
+  upstream files. See "Debian packaging" below.
+
+## Debian packaging
+
+The `jxmx` branch builds two binary packages, `xlxd` and `ambed`, which
+replace `xlxd-evo` and `xlxd-evo-ambed`. Packaging lives in files upstream
+doesn't have, so rebases don't conflict with it:
+
+| Path                         | What it is                                     |
+|------------------------------|------------------------------------------------|
+| `debian/`                    | Packaging, format 3.0 (quilt)                  |
+| `debian/patches/`            | Changes to upstream files (Debian paths)       |
+| `debian/xlxd.service`, `debian/ambed.service` | systemd units                  |
+| `debian/ftdi.sh`, `debian/ftdi.sha256` | Fetch and verify FTDI's D2XX library |
+| `ftdi/`                      | Cache for FTDI tarballs (gitignored)           |
+| `Makefile`                   | `make deb`, `make podman-deb`                  |
+| `builder/`                   | Podman/Docker build image                      |
+
+Installed layout: binaries in `/usr/bin`, settings in `/etc/xlxd/`
+(`xlxd.ini`, `ambed.ini`, the lists), PID in `/run/xlxd/xlxd.pid`, status
+XML in `/var/log/xlxd.xml`. Details in `debian/README.Debian` and
+`debian/ambed.README.Debian`.
+
+### Building
+
+    make podman-deb              # host arch, trixie, packages in ../_debs
+    make podman-deb NOAMBED=1    # xlxd only, no FTDI library needed
+    builder/localbuild.sh -a arm64 -o trixie   # other arch (needs qemu-user-static)
+    make deb                     # in the current environment, needs build deps
+
+### FTDI D2XX library
+
+`ambed` ships FTDI's proprietary `libftd2xx.so` in `/usr/lib/ambed`.
+`debian/ftdi.sh` takes the tarball from `ftdi/` or downloads it there,
+and checks it against `debian/ftdi.sha256`. ftdichip.com refuses most
+automated downloads (403), so expect to save tarballs into `ftdi/` by hand
+from https://ftdichip.com/drivers/d2xx-drivers/. The first build with a
+new tarball stops and prints the checksum line to add. To move to a new
+FTDI release, change `FTDI_VER`/`FTDI_URL` in `debian/ftdi.sh`.
+
+FTDI's licence limits use to FTDI devices; check it before publishing the
+`ambed` package in a public repository.
+
+### New upstream version
+
+The package version comes from `VERSION_*` in `src/main.h`, and `make deb`
+refuses to build if `debian/changelog` doesn't match. After a rebase onto a
+new upstream version:
+
+    debchange -v <version>-1 "New upstream release"
+    debchange -r
+
+To bump only the packaging, raise `DEBVER` in `Makefile` and add a
+matching changelog entry.
+
+### Updating the quilt patch
+
+If a rebase changes the files `debian/patches/debian-paths.patch` touches
+and the build reports a patch failure:
+
+    export QUILT_PATCHES=debian/patches QUILT_REFRESH_ARGS="-p ab --no-timestamps --no-index"
+    quilt push -f        # apply what fits, leaves .rej files
+    # fix the files by hand, remove the .rej files
+    quilt refresh
+    quilt pop -a
+
+(`apt install quilt` first.) Never commit with the patch applied: `quilt
+pop -a` must leave `git status` clean outside `debian/`.
 
 ## Releases / deploys
 
 Tag what you deploy so you can return to a known-good build after a
 rebase rewrites `jxmx`:
 
-    git tag -a v2.7.0-jxmx1 -m "Deployed to <host> on <date>"
-    git push origin v2.7.0-jxmx1
+    git tag -a v2.7.0-1 -m "xlxd 2.7.0-1, deployed to <host> on <date>"
+    git push origin v2.7.0-1
+
+Match the tag to the Debian version in `debian/changelog`.
 
 ## GitHub settings
 

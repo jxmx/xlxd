@@ -1,0 +1,6 @@
+src/xlxd usr/bin
+config/xlxd.ini etc/xlxd
+config/xlxd.whitelist etc/xlxd
+config/xlxd.blacklist etc/xlxd
+config/xlxd.interlink etc/xlxd
+config/xlxd.terminal etc/xlxd

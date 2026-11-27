@@ -1,0 +1,70 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/buildflags.mk
+include /usr/share/dpkg/buildtools.mk
+
+# The upstream makefiles set CC (to g++), CFLAGS and LDFLAGS themselves, so
+# pass the Debian compiler and flags on the command line, which wins.
+UPSTREAM_FLAGS = CC="$(CXX)" \
+	CFLAGS="-c -std=c++11 -pthread $(CPPFLAGS) $(CXXFLAGS)" \
+	LDFLAGS="-std=c++11 -pthread $(LDFLAGS)"
+
+# ambed links FTDI's libftd2xx.so dynamically. The package ships it in
+# /usr/lib/ambed, which goes first in ambed's RUNPATH, ahead of upstream's
+# /usr/local/lib. See debian/ftdi.sh.
+FTDI_LINK_DIR = $(CURDIR)/debian/ftdi-lib
+FTDI_PRIVATE_DIR = /usr/lib/ambed
+FTDI_PLAT_amd64 = x86_64
+FTDI_PLAT_arm64 = arm-v8
+FTDI_PLAT_armhf = arm-v7-hf
+BUILD_AMBED = $(filter ambed,$(shell dh_listpackages))
+
+%:
+	dh $@
+
+# The top-level Makefile only holds packaging helpers, so build the two
+# daemons directly.
+override_dh_auto_build:
+	$(MAKE) -C src $(UPSTREAM_FLAGS)
+ifneq (,$(BUILD_AMBED))
+	debian/ftdi.sh $(FTDI_PLAT_$(DEB_HOST_ARCH)) $(FTDI_LINK_DIR)
+	$(MAKE) -C ambed $(UPSTREAM_FLAGS) \
+		LDFLAGS="-std=c++11 -pthread $(LDFLAGS) -L$(FTDI_LINK_DIR) -Wl,-rpath,$(FTDI_PRIVATE_DIR)"
+endif
+
+override_dh_auto_clean:
+	$(MAKE) -C src clean
+	$(MAKE) -C ambed clean
+	rm -rf $(FTDI_LINK_DIR)
+
+# Files are placed by debian/*.install, not by upstream's make install,
+# which writes to /xlxd and /ambed.
+override_dh_auto_install:
+
+override_dh_auto_test:
+
+# No extension on a command in the PATH.
+execute_after_dh_install:
+	install -D -m 0755 scripts/tune-xlxd.sh debian/xlxd/usr/sbin/tune-xlxd
+ifneq (,$(BUILD_AMBED))
+	install -D -m 0644 $(FTDI_LINK_DIR)/libftd2xx.so debian/ambed$(FTDI_PRIVATE_DIR)/libftd2xx.so
+endif
+
+# Don't enable the services on install: CALLSIGN in /etc/xlxd/xlxd.ini
+# has to be set first, and ambed needs the FTDI driver. On upgrade,
+# debhelper restarts a service the admin has enabled.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable
+
+# Ship FTDI's library as FTDI built it.
+override_dh_strip:
+	dh_strip -Xlibftd2xx
+
+override_dh_dwz:
+	dh_dwz -Xlibftd2xx
+
+# libftd2xx.so is private to ambed, in the package itself.
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(CURDIR)/debian/ambed$(FTDI_PRIVATE_DIR)

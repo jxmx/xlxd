@@ -1,0 +1,11 @@
+/xlxd/
+/ambed/
+/tmp/
+/.debhelper/
+/files
+/debhelper-build-stamp
+/*.substvars
+/*.debhelper
+/*.debhelper.log
+/ftdi-lib/
+/changelog.save

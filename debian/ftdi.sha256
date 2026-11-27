@@ -1,0 +1,4 @@
+# SHA-256 of FTDI's Linux D2XX archives, checked by debian/ftdi.sh.
+# Add a line when you first get an archive for another architecture or
+# version (ftdi.sh prints it).
+e260a4594a313583b87bf230c79cec9d46f11db6dcfd7c7d4f963279703214d3  libftd2xx-linux-x86_64-1.4.33.tgz

@@ -1,0 +1,6 @@
+# /usr/lib/ambed holds the bundled FTDI D2XX library; /usr/local/lib is
+# upstream's rpath, where FTDI's own installer puts it.
+ambed: custom-library-search-path RUNPATH /usr/lib/ambed [usr/bin/ambed]
+ambed: custom-library-search-path RUNPATH /usr/local/lib [usr/bin/ambed]
+# FTDI's proprietary library, shipped exactly as FTDI built it.
+ambed: unstripped-binary-or-object [usr/lib/ambed/libftd2xx.so]
