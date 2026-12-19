@@ -1,4 +1,4 @@
-xlxd (2.7.0-3) stable; urgency=medium
+xlxd (2.7.0-3~jxmx1) stable; urgency=medium
 
   * Use the DVplex transcoder client, request codecs by module demand,
     and preserve audio at the start of calls and on fast replies.
