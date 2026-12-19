@@ -693,6 +693,14 @@ void CM17Protocol::HandleQueue(void)
             continue;
         }
 
+        // A previous talker can become a listener before the one-second
+        // client cache expires. Rebuild membership for the new stream.
+        if ( packet->IsDvHeader() )
+        {
+            std::lock_guard<std::mutex> lock(m_ClientCache[iModId].m_Mutex);
+            m_ClientCache[iModId].m_bInitialized = false;
+        }
+
         // check for orphaned stream before acquiring slot lock (SendSyntheticEOT does I/O)
         if ( packet->IsDvHeader() )
         {

@@ -655,6 +655,14 @@ void CDextraProtocol::HandleQueue(void)
             continue;
         }
 
+        // A previous talker can become a listener before the one-second
+        // client cache expires. Rebuild membership for the new stream.
+        if ( packet->IsDvHeader() )
+        {
+            std::lock_guard<std::mutex> lock(m_ClientCache[iModId].m_Mutex);
+            m_ClientCache[iModId].m_bInitialized = false;
+        }
+
         // encode under slot lock, send without it
         CBuffer buffer;
         bool hasOwner;
