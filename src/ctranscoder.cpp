@@ -210,7 +210,7 @@ void CTranscoder::Task(void)
 ////////////////////////////////////////////////////////////////////////////////////////
 // manage streams
 
-CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecIn, char module)
+CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecIn, uint32 neededOutputs, char module)
 {
     CBuffer     Buffer;
 
@@ -224,7 +224,7 @@ CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecI
     size_t count = 0;
     for ( const uint8 codec : {CODEC_AMBEPLUS, CODEC_AMBE2PLUS, CODEC_CODEC2, CODEC_IMBE} )
     {
-        if ( codec != uiCodecIn )
+        if ( codec != uiCodecIn && (neededOutputs & (1U << codec)) )
             outputs[count++] = codec;
     }
 

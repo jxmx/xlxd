@@ -65,7 +65,7 @@ public:
     bool IsConnected(void) const        { return m_bConnected.load(); }
     
     // manage streams
-    CCodecStream *GetStream(CPacketStream *, uint8, char);
+    CCodecStream *GetStream(CPacketStream *, uint8, uint32, char);
     void ReleaseStream(CCodecStream *);
     
     // task

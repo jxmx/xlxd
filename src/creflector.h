@@ -88,10 +88,10 @@ public:
     // "core" codecs regardless of which clients are connected
     // (operator policy — these always-on codecs cover D-Star and
     // the DMR-family protocols which dominate cross-mode traffic).
-    // Codec2 is included iff there is at least one M17 client on
-    // the module; IMBE iff there is at least one P25 client.
+    // Codec2 is included for an M17 client or a rev 3 XLX client
+    // receiving local audio. IMBE is included for a P25 client.
     // Caller MUST hold the Clients lock.
-    uint32 GetNeededCodecsOnModule(char module) const;
+    uint32 GetNeededCodecsOnModule(char module, bool localOrigin) const;
 
     // late entry support
     bool TryLateEntry(CDvHeaderPacket *, CClient *);

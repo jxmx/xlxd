@@ -30,6 +30,7 @@
 #include "cdmriddirfile.h"
 #include "cdmriddirhttp.h"
 #include "ctranscoder.h"
+#include "cxlxclient.h"
 #include "cysfnodedirfile.h"
 #include "cysfnodedirhttp.h"
 #include "cnxdniddirfile.h"
@@ -265,7 +266,7 @@ CPacketStream *CReflector::OpenStream(CDvHeaderPacket *DvHeader, CClient *client
         // which the caller holds across this whole Phase 1 block, so we
         // do them here before releasing for Phase 2.
         transcodeSourceCodecs = client->GetAvailableCodecs();
-        neededCodecs          = GetNeededCodecsOnModule(module);
+        neededCodecs          = GetNeededCodecsOnModule(module, DvHeader->IsLocalOrigin());
         opened = true;
 
         if ( client->IsPeer() )
@@ -308,62 +309,36 @@ CPacketStream *CReflector::OpenStream(CDvHeaderPacket *DvHeader, CClient *client
     // under the stream lock) and replayed through the transcoder in Phase 3.
     ReleaseClients();
 
-    // Decide whether a transcode is required. We engage AMBEd iff a
-    // codec needed by some client on the module is NOT already
-    // provided by the source's wire frame. Single-codec sources
-    // (D-Star/DMR/YSF/NXDN/M17/P25 native) almost always trigger the
-    // transcode because the always-on AMBE+/AMBE+2 baseline can't
-    // both be satisfied by a single native codec. XLX peers may or
-    // may not trigger depending on which codecs the rev carries vs
-    // which clients are connected to the module:
-    //   - rev 3 + only D-Star/DMR/YSF/NXDN: no transcode (AMBE+ and
-    //     AMBE+2 both in wire frame; no M17/P25 demand)
-    //   - rev 3 + M17 client: no transcode (Codec2 in wire frame)
-    //   - rev 3 + P25 client: transcode (IMBE missing — this is the
-    //     P25-over-XLX bug this design fixes)
-    //   - rev 1/2 + M17 or P25 client: transcode (whichever optional
-    //     codec is missing)
-    //
-    // Source-codec preference when multiple are available:
-    //   AMBE+2 > AMBE+ > Codec2 > IMBE
-    // (most-common cross-mode pairing first; IMBE only as input if
-    // it's literally the only thing available, which would only
-    // happen for native P25 sources).
-    uint8 transcodeInputCodec = CODEC_NONE;
-    if ( transcodeSourceCodecs != 0U )
+    // Keep the legacy native input as a fallback when the client does
+    // not report a codec mask. Native sources always need a conversion
+    // to fill the other AMBE family slot.
+    if ( transcodeSourceCodecs == 0U && inputCodec != CODEC_NONE )
     {
-        const uint32 missing = neededCodecs & ~transcodeSourceCodecs;
-        if ( missing != 0U )
-        {
-            // Pick the preferred source codec from what's available.
-            if      ( transcodeSourceCodecs & (1U << CODEC_AMBE2PLUS) ) transcodeInputCodec = CODEC_AMBE2PLUS;
-            else if ( transcodeSourceCodecs & (1U << CODEC_AMBEPLUS)  ) transcodeInputCodec = CODEC_AMBEPLUS;
-            else if ( transcodeSourceCodecs & (1U << CODEC_CODEC2)    ) transcodeInputCodec = CODEC_CODEC2;
-            else if ( transcodeSourceCodecs & (1U << CODEC_IMBE)      ) transcodeInputCodec = CODEC_IMBE;
-        }
-    }
-    // Backward-compat fallback: if the inputCodec from the stream is
-    // non-NONE (native single-codec source) but our new logic didn't
-    // request a transcode (shouldn't happen given the always-on
-    // AMBE+/AMBE+2 baseline, but defence-in-depth), keep the prior
-    // behaviour of engaging the transcoder with the native codec.
-    // Avoids any chance of regression for paths that worked before.
-    if ( transcodeInputCodec == CODEC_NONE && inputCodec != CODEC_NONE )
-    {
-        transcodeInputCodec = inputCodec;
+        transcodeSourceCodecs = (1U << inputCodec);
     }
 
+    const uint32 missing = neededCodecs & ~transcodeSourceCodecs;
     CCodecStream *codecStream = NULL;
-    if ( transcodeInputCodec != CODEC_NONE )
+    if ( missing != 0U )
     {
-        codecStream = g_Transcoder.GetStream(stream, transcodeInputCodec, module);
+        // Prefer AMBE+2 when a multi-codec source can supply it.
+        uint8 transcodeInputCodec = CODEC_NONE;
+        if      ( transcodeSourceCodecs & (1U << CODEC_AMBE2PLUS) ) transcodeInputCodec = CODEC_AMBE2PLUS;
+        else if ( transcodeSourceCodecs & (1U << CODEC_AMBEPLUS)  ) transcodeInputCodec = CODEC_AMBEPLUS;
+        else if ( transcodeSourceCodecs & (1U << CODEC_CODEC2)    ) transcodeInputCodec = CODEC_CODEC2;
+        else if ( transcodeSourceCodecs & (1U << CODEC_IMBE)      ) transcodeInputCodec = CODEC_IMBE;
+
+        if ( transcodeInputCodec != CODEC_NONE )
+        {
+            codecStream = g_Transcoder.GetStream(stream, transcodeInputCodec, missing, module);
+        }
     }
 
     // ----- Phase 3: attach the codec stream (stream lock only) -----
     // AttachCodecStream handles the case where CloseStream fired during
     // Phase 2 (it releases the codec stream and drops buffered frames).
     stream->Lock();
-    stream->AttachCodecStream(codecStream);
+    stream->AttachCodecStream(codecStream, missing != 0U);
     stream->Unlock();
 
     // Re-acquire Clients for the caller. The `client` parameter may now be
@@ -1045,7 +1020,7 @@ CPacketStream *CReflector::GetStream(char module)
 // Mid-stream client joins are explicitly out of scope per the
 // operator's policy — a client joining after stream-open hears
 // silence on a needed-but-not-decided codec until the next TX.
-uint32 CReflector::GetNeededCodecsOnModule(char module) const
+uint32 CReflector::GetNeededCodecsOnModule(char module, bool localOrigin) const
 {
     uint32 needed = (1U << CODEC_AMBEPLUS) | (1U << CODEC_AMBE2PLUS);
 
@@ -1069,9 +1044,15 @@ uint32 CReflector::GetNeededCodecsOnModule(char module) const
             case PROTOCOL_P25:
                 needed |= (1U << CODEC_IMBE);
                 break;
+            case PROTOCOL_XLX:
+                // Rev 3 carries Codec2 to the remote reflector. XLX
+                // never relays a packet that came from another XLX peer.
+                if ( localOrigin && cl->GetProtocolRevision() >= XLX_PROTOCOL_REVISION_3 )
+                    needed |= (1U << CODEC_CODEC2);
+                break;
             default:
                 // D-Star (DEXTRA/DPLUS/DCS/G3), DMR (MMDVM/PLUS),
-                // YSF, NXDN, XLX, IMRS — covered by the always-on
+                // YSF, NXDN, IMRS — covered by the always-on
                 // AMBE+/AMBE+2 baseline.
                 break;
         }
