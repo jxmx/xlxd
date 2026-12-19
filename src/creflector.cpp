@@ -356,7 +356,7 @@ CPacketStream *CReflector::OpenStream(CDvHeaderPacket *DvHeader, CClient *client
     CCodecStream *codecStream = NULL;
     if ( transcodeInputCodec != CODEC_NONE )
     {
-        codecStream = g_Transcoder.GetStream(stream, transcodeInputCodec);
+        codecStream = g_Transcoder.GetStream(stream, transcodeInputCodec, module);
     }
 
     // ----- Phase 3: attach the codec stream (stream lock only) -----

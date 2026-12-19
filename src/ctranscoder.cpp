@@ -85,8 +85,8 @@ bool CTranscoder::Init(void)
     // AMBEd's address is set by SetServer()
     m_uiPort = g_Config.GetPort("TRANSCODER_PORT");
     
-    // create our socket
-    ok = m_Socket.Open(m_uiPort);
+    // DVplex replies to the source endpoint. Reserve a local ephemeral port.
+    ok = m_Socket.Open(0);
     if ( ok )
     {
         // start  thread;
@@ -94,7 +94,7 @@ bool CTranscoder::Init(void)
     }
     else
     {
-        std::cout << "Error opening socket on port UDP" << m_uiPort << " on ip " << g_Reflector.GetListenIp() << std::endl;
+        std::cout << "Error opening ephemeral UDP control socket on " << g_Reflector.GetListenIp() << std::endl;
     }
 
     // done
@@ -210,47 +210,30 @@ void CTranscoder::Task(void)
 ////////////////////////////////////////////////////////////////////////////////////////
 // manage streams
 
-CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecIn)
+CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecIn, char module)
 {
     CBuffer     Buffer;
 
     CCodecStream *stream = NULL;
 
-    // do we need transcoding
-    if ( uiCodecIn != CODEC_NONE )
+    if ( uiCodecIn < CODEC_AMBEPLUS || uiCodecIn > CODEC_IMBE )
+        return NULL;
+
+    // DVPLEXOS uses consecutive requested codecs followed by zero padding.
+    std::array<uint8, 3> outputs{};
+    size_t count = 0;
+    for ( const uint8 codec : {CODEC_AMBEPLUS, CODEC_AMBE2PLUS, CODEC_CODEC2, CODEC_IMBE} )
+    {
+        if ( codec != uiCodecIn )
+            outputs[count++] = codec;
+    }
+
+    if ( count != 0 )
     {
         // are we connected to server
         CIp ip;
         if ( m_bConnected && GetIp(&ip) )
         {
-            // determine output codecs based on input
-            uint8 uiCodecOut1, uiCodecOut2, uiCodecOut3;
-            switch ( uiCodecIn )
-            {
-                case CODEC_AMBEPLUS:    // D-Star -> DMR + M17 + P25
-                    uiCodecOut1 = CODEC_AMBE2PLUS;
-                    uiCodecOut2 = CODEC_CODEC2;
-                    uiCodecOut3 = CODEC_IMBE;
-                    break;
-                case CODEC_AMBE2PLUS:   // DMR -> D-Star + M17 + P25
-                    uiCodecOut1 = CODEC_AMBEPLUS;
-                    uiCodecOut2 = CODEC_CODEC2;
-                    uiCodecOut3 = CODEC_IMBE;
-                    break;
-                case CODEC_CODEC2:      // M17 -> D-Star + DMR + P25
-                    uiCodecOut1 = CODEC_AMBEPLUS;
-                    uiCodecOut2 = CODEC_AMBE2PLUS;
-                    uiCodecOut3 = CODEC_IMBE;
-                    break;
-                case CODEC_IMBE:        // P25 -> D-Star + DMR + M17
-                    uiCodecOut1 = CODEC_AMBEPLUS;
-                    uiCodecOut2 = CODEC_AMBE2PLUS;
-                    uiCodecOut3 = CODEC_CODEC2;
-                    break;
-                default:
-                    return NULL;
-            }
-
             // Serialize stream open requests — the shared m_bStreamOpened /
             // m_StreamidOpenStream / m_PortOpenStream fields are single-use,
             // so concurrent callers must wait their turn
@@ -259,7 +242,7 @@ CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecI
             // send openstream request
             m_bStreamOpened = false;
             m_bWaitingForStream = true;
-            EncodeOpenstreamPacket(&Buffer, uiCodecIn, uiCodecOut1, uiCodecOut2, uiCodecOut3);
+            EncodeOpenstreamPacket(&Buffer, uiCodecIn, outputs, module);
             m_SemaphoreOpenStream.PreWaitFor();
             m_Socket.Send(Buffer, ip, m_uiPort);
 
@@ -283,7 +266,7 @@ CCodecStream *CTranscoder::GetStream(CPacketStream *PacketStream, uint8 uiCodecI
             {
                 std::cout << "ambed stream open on port " << m_PortOpenStream << std::endl;
 
-                stream = new CCodecStream(PacketStream, m_StreamidOpenStream, uiCodecIn, uiCodecOut1, uiCodecOut2, uiCodecOut3);
+                stream = new CCodecStream(PacketStream, m_StreamidOpenStream, uiCodecIn, outputs);
 
                 if ( stream->Init(m_PortOpenStream, ip) )
                 {
@@ -583,16 +566,15 @@ void CTranscoder::EncodeKeepAlivePacket(CBuffer *Buffer)
     Buffer->Append((uint8 *)(const char *)g_Reflector.GetCallsign(), CALLSIGN_LEN);
 }
 
-void CTranscoder::EncodeOpenstreamPacket(CBuffer *Buffer, uint8 uiCodecIn, uint8 uiCodecOut1, uint8 uiCodecOut2, uint8 uiCodecOut3)
+void CTranscoder::EncodeOpenstreamPacket(CBuffer *Buffer, uint8 uiCodecIn, const std::array<uint8, 3> &outputs, char module)
 {
-    uint8 tag[] = { 'A','M','B','E','D','O','S' };
+    uint8 tag[] = { 'D','V','P','L','E','X','O','S' };
 
     Buffer->Set(tag, sizeof(tag));
     Buffer->Append((uint8 *)(const char *)g_Reflector.GetCallsign(), CALLSIGN_LEN);
     Buffer->Append((uint8)uiCodecIn);
-    Buffer->Append((uint8)uiCodecOut1);
-    Buffer->Append((uint8)uiCodecOut2);
-    Buffer->Append((uint8)uiCodecOut3);
+    Buffer->Append(outputs.data(), outputs.size());
+    Buffer->Append((uint8)(module >= 'A' && module <= 'Z' ? module : 0));
 }
 
 void CTranscoder::EncodeClosestreamPacket(CBuffer *Buffer, uint16 uiStreamId)

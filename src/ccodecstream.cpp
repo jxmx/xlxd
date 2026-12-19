@@ -78,23 +78,16 @@ static bool BoundedJoin(std::thread *t, int timeoutMs)
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
-// define
-
-
-
-////////////////////////////////////////////////////////////////////////////////////////
 // constructor
 
-CCodecStream::CCodecStream(CPacketStream *PacketStream, uint16 uiId, uint8 uiCodecIn, uint8 uiCodecOut1, uint8 uiCodecOut2, uint8 uiCodecOut3)
+CCodecStream::CCodecStream(CPacketStream *PacketStream, uint16 uiId, uint8 uiCodecIn, const std::array<uint8, 3> &outputs)
+: m_CodecOutputs(outputs)
 {
     m_bStopThread = false;
     m_pThread = NULL;
     m_uiStreamId = uiId;
     m_uiPid = 0;
     m_uiCodecIn = uiCodecIn;
-    m_uiCodecOut1 = uiCodecOut1;
-    m_uiCodecOut2 = uiCodecOut2;
-    m_uiCodecOut3 = uiCodecOut3;
     m_bConnected = false;
     m_fPingMin = -1;
     m_fPingMax = -1;
@@ -224,18 +217,10 @@ bool CCodecStream::Init(uint16 uiPort, const CIp &Ip)
     m_Ip = Ip;
     m_uiPort = uiPort;
     
-    // create our socket
-    ok = m_Socket.Open(uiPort);
+    // DVplex sends media replies to this stream's local source endpoint.
+    ok = m_Socket.Open(0);
     if ( ok )
     {
-        // flush any stale packets from previous stream on this port
-        CBuffer flushBuffer;
-        CIp flushIp;
-        while ( m_Socket.Receive(&flushBuffer, &flushIp, 0) != -1 )
-        {
-            // discard stale packets
-        }
-
         // init timers
         m_TimeoutTimer.Now();
 
@@ -272,7 +257,7 @@ bool CCodecStream::Init(uint16 uiPort, const CIp &Ip)
     }
     else
     {
-        std::cout << "Error opening socket on port UDP" << uiPort << " on ip " << g_Reflector.GetListenIp() << std::endl;
+        std::cout << "Error opening ephemeral UDP media socket on " << g_Reflector.GetListenIp() << std::endl;
         m_bConnected = false;
     }
     
@@ -590,9 +575,7 @@ void CCodecStream::Task(void)
 {
     CBuffer Buffer;
     CIp     Ip;
-    uint8   Ambe1[AMBE_FRAME_SIZE];
-    uint8   Ambe2[AMBE_FRAME_SIZE];
-    uint8   Ambe3[IMBE_SIZE];
+    std::array<size_t, 3> payloadOffsets{};
     uint8   DStarSync[] = { 0x55,0x2D,0x16 };
 
     // ---- Phase 1: handle ambed response (lookup + slot-fill in place) ----
@@ -610,7 +593,7 @@ void CCodecStream::Task(void)
     // regardless of arrival order or interleaved drops.
     if ( m_Socket.Receive(&Buffer, &Ip, 5) != -1 )
     {
-        if ( IsValidAmbePacket(Buffer, Ambe1, Ambe2, Ambe3) )
+        if ( IsValidDvplexPacket(Buffer, payloadOffsets) )
         {
             m_TimeoutTimer.Now();
 
@@ -666,11 +649,6 @@ void CCodecStream::Task(void)
                 // would add an extra vocoder hop and degrade
                 // downstream audio quality.
                 //
-                // We only requested transcoding because some
-                // codec(s) we need are missing; the rest of the
-                // outputs from ambed are byproducts of the
-                // 3-output transcoder API and should be discarded
-                // when the slot already has authoritative data.
                 // Field-naming caveat (legacy):
                 //   HasAmbeData()     ↔ m_bHasAmbe     ↔ AMBE+  (D-Star)
                 //   HasAmbePlusData() ↔ m_bHasAmbePlus ↔ AMBE+2 (DMR family)
@@ -697,9 +675,10 @@ void CCodecStream::Task(void)
                             break;
                     }
                 };
-                fillIfMissing(m_uiCodecOut1, Ambe1);
-                fillIfMissing(m_uiCodecOut2, Ambe2);
-                fillIfMissing(m_uiCodecOut3, Ambe3);
+                for ( size_t i = 0; i < m_CodecOutputs.size() && m_CodecOutputs[i] != CODEC_NONE; ++i )
+                {
+                    fillIfMissing(m_CodecOutputs[i], Buffer.data() + payloadOffsets[i]);
+                }
                 m_PendingTranscode.erase(it);
             }
             else
@@ -973,7 +952,7 @@ void CCodecStream::Task(void)
         //
         // m_SlowData and m_uiSlowDataCycle are touched only here in
         // Phase 3 of Task() — single-threaded, no lock needed.
-        if ( m_uiCodecOut1 == CODEC_AMBEPLUS || m_uiCodecOut2 == CODEC_AMBEPLUS )
+        if ( std::find(m_CodecOutputs.begin(), m_CodecOutputs.end(), CODEC_AMBEPLUS) != m_CodecOutputs.end() )
         {
             // Lazy-init on the first AMBE+ output frame of the stream —
             // the header is guaranteed to be cached in the packet
@@ -1160,6 +1139,14 @@ void CCodecStream::Task(void)
         {
             EncodeAmbePacket(&Buffer, ambeData);
             m_Socket.Send(Buffer, m_Ip, m_uiPort);
+            // Flush delayed DVplex frames without waiting for the YSF idle
+            // timer. The final PID protects against a reordered hint.
+            if ( fp->IsLastPacket() )
+            {
+                const uint8 marker[] = { 'D','V','P','L','E','X','F','L',sendPid };
+                Buffer.Set(marker, sizeof(marker));
+                m_Socket.Send(Buffer, m_Ip, m_uiPort);
+            }
         }
         else
         {
@@ -1193,124 +1180,36 @@ void CCodecStream::Task(void)
 ////////////////////////////////////////////////////////////////////////////////////////
 /// packet decoding helpers
 
-bool CCodecStream::IsValidAmbePacket(const CBuffer &Buffer, uint8 *Ambe1, uint8 *Ambe2, uint8 *Ambe3)
+static size_t CodecFrameSize(uint8 codec)
 {
-    bool valid = false;
-
-    // New 3-codec response format:
-    // codec1(1) + pid(1) + ambe1(9) + codec2(1) + codec2_data(8) + codec3(1) + imbe(11) = 32 bytes
-    if ( Buffer.size() == TRANSCODER_PACKET_SIZE_3CODEC )
+    switch ( codec )
     {
-        uint8 codec1 = Buffer.data()[TRANSCODER_PACKET_CODEC_OFFSET];
-        uint8 codec2 = Buffer.data()[TRANSCODER_PACKET_CODEC2_OFFSET];
-        uint8 codec3 = Buffer.data()[TRANSCODER_PACKET_CODEC3_OFFSET];
+        case CODEC_AMBEPLUS:
+        case CODEC_AMBE2PLUS:
+            return AMBE_FRAME_SIZE;
+        case CODEC_CODEC2:
+            return CODEC2_FRAME_SIZE;
+        case CODEC_IMBE:
+            return IMBE_SIZE;
+        default:
+            return 0;
+    }
+}
 
-        // verify codecs match what we requested
-        if ( codec1 == m_uiCodecOut1 && codec2 == m_uiCodecOut2 && codec3 == m_uiCodecOut3 )
-        {
-            // first output is 9 bytes (AMBE+ or AMBE2+)
-            ::memcpy(Ambe1, &(Buffer.data()[TRANSCODER_PACKET_AMBE1_OFFSET]), AMBE_FRAME_SIZE);
-            // second output is 8 bytes (Codec2)
-            ::memcpy(Ambe2, &(Buffer.data()[TRANSCODER_PACKET_AMBE2_OFFSET]), CODEC2_FRAME_SIZE);
-            // third output is 11 bytes (IMBE)
-            ::memcpy(Ambe3, &(Buffer.data()[TRANSCODER_PACKET_AMBE3_OFFSET]), IMBE_SIZE);
-            valid = true;
-        }
-    }
-    // IMBE input response: codec1(1) + pid(1) + ambe1(9) + codec2(1) + ambe2(9) + codec3(1) + codec2_data(8) = 30 bytes
-    // Outputs are AMBE+, AMBE2+, and Codec2 for D-Star, DMR, M17
-    // Note: IMBEIN has different offsets than 3CODEC because ambe2 is 9 bytes (vs 8 byte codec2_data in 3CODEC)
-    //   IMBEIN: codec3 at offset 21, codec2_data at offset 22
-    //   3CODEC: codec3 at offset 20, imbe at offset 21
-    else if ( Buffer.size() == TRANSCODER_PACKET_SIZE_IMBEIN )
+bool CCodecStream::IsValidDvplexPacket(const CBuffer &Buffer, std::array<size_t, 3> &payloadOffsets) const
+{
+    // [codec, PID, payload], followed by [codec, payload] for each
+    // remaining output. Validate the entire reply before filling any slot.
+    size_t offset = 0;
+    for ( size_t i = 0; i < m_CodecOutputs.size() && m_CodecOutputs[i] != CODEC_NONE; ++i )
     {
-        uint8 codec1 = Buffer.data()[TRANSCODER_PACKET_CODEC_OFFSET];
-        uint8 codec2 = Buffer.data()[TRANSCODER_PACKET_CODEC2_OFFSET];
-        uint8 codec3 = Buffer.data()[21];  // IMBEIN: codec3 at offset 21 (after 9-byte ambe2)
-
-        // verify codecs match what we requested
-        if ( codec1 == m_uiCodecOut1 && codec2 == m_uiCodecOut2 && codec3 == m_uiCodecOut3 )
-        {
-            // first output is 9 bytes (AMBE+)
-            ::memcpy(Ambe1, &(Buffer.data()[TRANSCODER_PACKET_AMBE1_OFFSET]), AMBE_FRAME_SIZE);
-            // second output is 9 bytes (AMBE2+)
-            ::memcpy(Ambe2, &(Buffer.data()[TRANSCODER_PACKET_AMBE2_OFFSET]), AMBE_FRAME_SIZE);
-            // third output is 8 bytes (Codec2) at offset 22
-            ::memcpy(Ambe3, &(Buffer.data()[22]), CODEC2_FRAME_SIZE);
-            valid = true;
-        }
+        const uint8 codec = m_CodecOutputs[i];
+        if ( offset >= Buffer.size() || Buffer.data()[offset] != codec )
+            return false;
+        payloadOffsets[i] = offset + (i == 0 ? 2 : 1);
+        offset = payloadOffsets[i] + CodecFrameSize(codec);
     }
-    // Codec2 input 3-codec response: codec1(1) + pid(1) + ambe1(9) + codec2(1) + ambe2(9) + codec3(1) + imbe(11) = 33 bytes
-    // Outputs are AMBE+, AMBE2+, and IMBE for D-Star, DMR, P25
-    else if ( Buffer.size() == TRANSCODER_PACKET_SIZE_C2IN_3CODEC )
-    {
-        uint8 codec1 = Buffer.data()[TRANSCODER_PACKET_CODEC_OFFSET];
-        uint8 codec2 = Buffer.data()[TRANSCODER_PACKET_CODEC2_OFFSET];
-        uint8 codec3 = Buffer.data()[21];  // C2IN_3CODEC: codec3 at offset 21 (after 9-byte ambe2)
-
-        // verify codecs match what we requested
-        if ( codec1 == m_uiCodecOut1 && codec2 == m_uiCodecOut2 && codec3 == m_uiCodecOut3 )
-        {
-            // first output is 9 bytes (AMBE+)
-            ::memcpy(Ambe1, &(Buffer.data()[TRANSCODER_PACKET_AMBE1_OFFSET]), AMBE_FRAME_SIZE);
-            // second output is 9 bytes (AMBE2+)
-            ::memcpy(Ambe2, &(Buffer.data()[TRANSCODER_PACKET_AMBE2_OFFSET]), AMBE_FRAME_SIZE);
-            // third output is 11 bytes (IMBE) at offset 22
-            ::memcpy(Ambe3, &(Buffer.data()[22]), IMBE_SIZE);
-            valid = true;
-        }
-    }
-    // Codec2 input 2-codec response (legacy): codec1(1) + pid(1) + ambe1(9) + codec2(1) + ambe2(9) = 21 bytes
-    // Both outputs are AMBE codecs (AMBE+ and AMBE2+)
-    else if ( Buffer.size() == TRANSCODER_PACKET_SIZE_C2IN )
-    {
-        uint8 codec1 = Buffer.data()[TRANSCODER_PACKET_CODEC_OFFSET];
-        uint8 codec2 = Buffer.data()[TRANSCODER_PACKET_CODEC2_OFFSET];
-
-        // verify codecs match what we requested
-        if ( codec1 == m_uiCodecOut1 && codec2 == m_uiCodecOut2 )
-        {
-            // first output is 9 bytes (AMBE+ or AMBE2+)
-            ::memcpy(Ambe1, &(Buffer.data()[TRANSCODER_PACKET_AMBE1_OFFSET]), AMBE_FRAME_SIZE);
-            // second output is also 9 bytes (AMBE+ or AMBE2+)
-            ::memcpy(Ambe2, &(Buffer.data()[TRANSCODER_PACKET_AMBE2_OFFSET]), AMBE_FRAME_SIZE);
-            // no third codec
-            ::memset(Ambe3, 0, IMBE_SIZE);
-            valid = true;
-        }
-    }
-    // AMBE input response: codec1(1) + pid(1) + ambe1(9) + codec2(1) + codec2(8) = 20 bytes
-    // First output is AMBE, second output is Codec2
-    else if ( Buffer.size() == TRANSCODER_PACKET_SIZE_MULTI )
-    {
-        uint8 codec1 = Buffer.data()[TRANSCODER_PACKET_CODEC_OFFSET];
-        uint8 codec2 = Buffer.data()[TRANSCODER_PACKET_CODEC2_OFFSET];
-
-        // verify codecs match what we requested
-        if ( codec1 == m_uiCodecOut1 && codec2 == m_uiCodecOut2 )
-        {
-            // first output is 9 bytes (AMBE+ or AMBE2+)
-            ::memcpy(Ambe1, &(Buffer.data()[TRANSCODER_PACKET_AMBE1_OFFSET]), AMBE_FRAME_SIZE);
-            // second output is 8 bytes (Codec2)
-            ::memcpy(Ambe2, &(Buffer.data()[TRANSCODER_PACKET_AMBE2_OFFSET]), CODEC2_FRAME_SIZE);
-            // no third codec
-            ::memset(Ambe3, 0, IMBE_SIZE);
-            valid = true;
-        }
-    }
-    // Legacy single-codec response for backward compatibility
-    else if ( Buffer.size() == TRANSCODER_PACKET_SIZE_LEGACY )
-    {
-        uint8 codec = Buffer.data()[TRANSCODER_PACKET_CODEC_OFFSET];
-        if ( codec == m_uiCodecOut1 )
-        {
-            ::memcpy(Ambe1, &(Buffer.data()[TRANSCODER_PACKET_AMBE1_OFFSET]), AMBE_FRAME_SIZE);
-            ::memset(Ambe2, 0, CODEC2_FRAME_SIZE);
-            ::memset(Ambe3, 0, IMBE_SIZE);
-            valid = true;
-        }
-    }
-    return valid;
+    return offset != 0 && offset == Buffer.size();
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -1322,19 +1221,7 @@ void CCodecStream::EncodeAmbePacket(CBuffer *Buffer, const uint8 *Ambe)
     Buffer->Append(m_uiCodecIn);
     Buffer->Append(m_uiPid);
 
-    // Use correct size based on input codec
-    if ( m_uiCodecIn == CODEC_CODEC2 )
-    {
-        Buffer->Append((uint8 *)Ambe, CODEC2_FRAME_SIZE);  // 8 bytes for Codec2
-    }
-    else if ( m_uiCodecIn == CODEC_IMBE )
-    {
-        Buffer->Append((uint8 *)Ambe, IMBE_SIZE);          // 11 bytes for IMBE
-    }
-    else
-    {
-        Buffer->Append((uint8 *)Ambe, AMBE_FRAME_SIZE);    // 9 bytes for AMBE
-    }
+    Buffer->Append(Ambe, CodecFrameSize(m_uiCodecIn));
 
     // increment PID for next packet (wraps at 256)
     m_uiPid++;

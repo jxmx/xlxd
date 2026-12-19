@@ -65,7 +65,7 @@ public:
     bool IsConnected(void) const        { return m_bConnected.load(); }
     
     // manage streams
-    CCodecStream *GetStream(CPacketStream *, uint8);
+    CCodecStream *GetStream(CPacketStream *, uint8, char);
     void ReleaseStream(CCodecStream *);
     
     // task
@@ -86,7 +86,7 @@ protected:
 
     // packet encoding helpers
     void EncodeKeepAlivePacket(CBuffer *);
-    void EncodeOpenstreamPacket(CBuffer *, uint8, uint8, uint8, uint8);
+    void EncodeOpenstreamPacket(CBuffer *, uint8, const std::array<uint8, 3> &, char);
     void EncodeClosestreamPacket(CBuffer *, uint16);
     
 protected:
