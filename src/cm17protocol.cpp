@@ -184,8 +184,14 @@ void CM17Protocol::RxTask(void)
             // callsign muted?
             if ( g_GateKeeper.MayTransmit(Header->GetMyCallsign(), Ip, PROTOCOL_M17) )
             {
-                // handle it
-                OnDvHeaderPacketIn(Header, Ip);
+                // Sequence zero also carries two voice frames. Only forward
+                // them on a fresh open, never on a repeated header.
+                const uint16 sid = Header->GetStreamId();
+                if ( OnDvHeaderPacketIn(Header, Ip) )
+                {
+                    OnDvFramePacketIn(new CDvFramePacket(Buffer.data() + 36, sid, 0xFF), &Ip);
+                    OnDvFramePacketIn(new CDvFramePacket(Buffer.data() + 44, sid, 0xFF), &Ip);
+                }
             }
             else
             {
